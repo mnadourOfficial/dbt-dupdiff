@@ -1,5 +1,7 @@
 {#- ---------------------------------------------------------------------------
     dupdiff__analyze: runs the analysis and returns a plain dict (the report).
+    Facts only: counts, differing columns, patterns, example values. Interpreting
+    them (causes, fixes) is left to the reader or to an agent (see skill/dupdiff).
     Used by the `dupdiff` run-operation, by integration tests, and callable
     from your own macros.
 --------------------------------------------------------------------------- -#}
@@ -65,7 +67,7 @@
   {%- for c in compare -%}
     {%- set n = counts.get(loop.index0, 0) -%}
     {%- if n > 0 -%}
-      {%- do col_stats.append({'name': c['name'], 'keys': n, 'pct_of_partial': dbt_dupdiff.dupdiff__pct(n, partial_keys)}) -%}
+      {%- do col_stats.append({'name': c['name'], 'data_type': c['data_type'], 'keys': n, 'pct_of_partial': dbt_dupdiff.dupdiff__pct(n, partial_keys)}) -%}
     {%- endif -%}
   {%- endfor -%}
   {%- set col_stats = col_stats | sort(attribute='keys', reverse=true) -%}
@@ -130,58 +132,5 @@
         'columns': col_stats,
         'patterns': out_patterns
       } -%}
-  {%- do report.update({'suggestions': dbt_dupdiff.dupdiff__suggestions(report)}) -%}
   {{ return(report) }}
-{% endmacro %}
-
-
-{#- Heuristics turning the numbers into next steps. Returns a list of
-    {'code': ..., 'params': {...}} so renderers can translate them. -#}
-{% macro dupdiff__suggestions(r) %}
-  {%- set out = [] -%}
-  {%- if r.duplicate_keys == 0 -%}{{ return(out) }}{%- endif -%}
-  {%- set keys_sql = r['keys'] | join(', ') -%}
-  {%- set tech_rx = '(^_|updated|modified|loaded|ingest|inserted|extract|timestamp|_at$|_ts$|_dt$|date|version|batch|run_id|etl|dbt|file|offset|partition|sequence)' -%}
-
-  {%- if r.perfect_keys > 0 -%}
-    {%- do out.append({'code': 'perfect', 'params': {'n': r.perfect_keys, 'keys': keys_sql}}) -%}
-  {%- endif -%}
-
-  {%- set version_col = [] -%}
-  {%- if r.columns | length > 0 -%}
-    {%- set top = r.columns[0] -%}
-    {%- if top.pct_of_partial >= 90 and modules.re.search(tech_rx, top.name | lower) -%}
-      {%- do version_col.append(top.name) -%}
-      {%- do out.append({'code': 'version', 'params': {'col': top.name, 'pct': top.pct_of_partial, 'keys': keys_sql}}) -%}
-    {%- endif -%}
-  {%- endif -%}
-
-  {%- if r.compared_columns >= 4 -%}
-    {%- set wide = [] -%}
-    {%- for p in r.patterns -%}
-      {%- if (p.columns | length) * 2 > r.compared_columns -%}{%- do wide.append(p['keys']) -%}{%- endif -%}
-    {%- endfor -%}
-    {%- if wide | length > 0 -%}
-      {%- do out.append({'code': 'grain', 'params': {'n': wide | sum}}) -%}
-    {%- endif -%}
-  {%- endif -%}
-
-  {%- set business = [] -%}
-  {%- for c in r.columns -%}
-    {%- if c.name not in version_col and not modules.re.search(tech_rx, c.name | lower) and business | length < 3 -%}
-      {%- do business.append(c.name) -%}
-    {%- endif -%}
-  {%- endfor -%}
-  {%- if business | length > 0 -%}
-    {%- do out.append({'code': 'business', 'params': {'cols': business | join(', ')}}) -%}
-  {%- endif -%}
-
-  {%- set null_key = [] -%}
-  {%- for p in r.patterns -%}
-    {%- for k, v in p.example.key.items() -%}{%- if v is none -%}{%- do null_key.append(k) -%}{%- endif -%}{%- endfor -%}
-  {%- endfor -%}
-  {%- if null_key | length > 0 -%}
-    {%- do out.append({'code': 'null_key', 'params': {'cols': null_key | unique | join(', ')}}) -%}
-  {%- endif -%}
-  {{ return(out) }}
 {% endmacro %}

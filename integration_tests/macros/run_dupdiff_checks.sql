@@ -27,8 +27,6 @@
   {%- do dd_assert(p_su.example['values']['status'] | sort == ['NEW', 'SHIPPED'], 'example rows carry the differing values') -%}
   {%- set p6 = dd_pattern(r, ['updated_at']) -%}
   {%- do dd_assert(p6['keys'] == 1 and p6['rows'] == 3 and p6.example.rows_shown == 3, 'three-row key: 3 example rows') -%}
-  {%- set codes = r.suggestions | map(attribute='code') | list -%}
-  {%- do dd_assert('perfect' in codes and 'business' in codes, 'suggestions: perfect + business (got ' ~ codes ~ ')') -%}
 
   {%- do print('\n== exclude + glob') -%}
   {%- set r2 = dbt_dupdiff.dupdiff__analyze(keys='order_id,line_id', model='dd_orders', exclude=['_load*']) -%}

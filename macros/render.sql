@@ -14,13 +14,7 @@
     'perfect_label': '(lignes identiques)',
     'examples_title': 'Exemples (seules les colonnes qui diffèrent)',
     'shown': '{shown} lignes affichées sur {total}',
-    'suggestions_title': 'Pistes',
-    'column': 'colonne', 'pattern': 'combinaison',
-    's_perfect': "{n} clés sont des doublons parfaits (lignes 100 % identiques) : double chargement, jointure qui multiplie les lignes ou DISTINCT manquant. Correctif : `select distinct` ou `qualify row_number() over (partition by {keys}) = 1`.",
-    's_version': "`{col}` diffère sur {pct} % des doublons partiels : ça ressemble à de l'historisation / du versioning ou à une date de chargement. Garder la version la plus récente : `qualify row_number() over (partition by {keys} order by {col} desc) = 1`, ou l'exclure (exclude: ['{col}']) pour voir les vraies différences métier.",
-    's_grain': "{n} clés diffèrent sur plus de la moitié des colonnes : la clé n'est probablement pas le vrai grain de la table (entités différentes avec la même clé, ou jointure qui multiplie les lignes). Vérifier le grain et les conditions de jointure.",
-    's_business': "Conflit de valeurs métier sur {cols} : définir une règle de résolution (source prioritaire, enregistrement le plus récent, première valeur non nulle avec `max` / `any_value` / `coalesce`).",
-    's_null_key': "Au moins une clé en doublon contient NULL ({cols}) : les lignes à clé NULL sont regroupées entre elles. Filtrer ou corriger les clés NULL en amont."
+    'column': 'colonne', 'pattern': 'combinaison'
   } -%}
   {%- set en = {
     'key': 'key', 'where': 'where', 'rows': 'rows', 'keys': 'keys', 'distinct_keys': 'distinct keys',
@@ -33,24 +27,9 @@
     'perfect_label': '(identical rows)',
     'examples_title': 'Examples (differing columns only)',
     'shown': 'showing {shown} of {total} rows',
-    'suggestions_title': 'Suggestions',
-    'column': 'column', 'pattern': 'pattern',
-    's_perfect': "{n} keys are perfect duplicates (100% identical rows): double load, fan-out join or missing DISTINCT. Fix: `select distinct` or `qualify row_number() over (partition by {keys}) = 1`.",
-    's_version': "`{col}` differs on {pct}% of partial duplicates: looks like history / versioning or a load timestamp. Keep the latest version: `qualify row_number() over (partition by {keys} order by {col} desc) = 1`, or exclude it (exclude: ['{col}']) to reveal the business differences.",
-    's_grain': "{n} keys differ on more than half of the columns: the key is probably not the real grain of the table (different entities sharing a key, or a fan-out join). Check the grain and the join conditions.",
-    's_business': "Business values conflict on {cols}: define a resolution rule (source priority, most recent record, first non-null value with `max` / `any_value` / `coalesce`).",
-    's_null_key': "At least one duplicated key contains NULL ({cols}): rows with NULL keys are grouped together. Filter or fix NULL keys upstream."
+    'column': 'column', 'pattern': 'pattern'
   } -%}
   {{ return(fr if lang == 'fr' else en) }}
-{% endmacro %}
-
-
-{% macro dupdiff__suggestion_text(s, t, lang='en') %}
-  {%- set params = {} -%}
-  {%- for k, v in s.params.items() -%}
-    {%- do params.update({k: dbt_dupdiff.dupdiff__n(v, lang) if (v is number and v is integer) else v}) -%}
-  {%- endfor -%}
-  {{ return(t['s_' ~ s.code].format(**params)) }}
 {% endmacro %}
 
 
@@ -127,13 +106,6 @@
     {%- endfor -%}
   {%- endif -%}
 
-  {%- if r.suggestions | length > 0 -%}
-    {%- do L.append('') -%}
-    {%- do L.append(t.suggestions_title) -%}
-    {%- for s in r.suggestions -%}
-      {%- do L.append('  • ' ~ dbt_dupdiff.dupdiff__suggestion_text(s, t, lang)) -%}
-    {%- endfor -%}
-  {%- endif -%}
   {%- do L.append('') -%}
   {{ return(L | join('\n')) }}
 {% endmacro %}
@@ -209,11 +181,5 @@
     {%- endfor -%}
   {%- endif -%}
 
-  {%- if r.suggestions | length > 0 -%}
-    {%- do L.append('') -%}
-    {%- do L.append('**' ~ t.suggestions_title ~ '**') -%}
-    {%- do L.append('') -%}
-    {%- for s in r.suggestions -%}{%- do L.append('- ' ~ dbt_dupdiff.dupdiff__suggestion_text(s, t, lang)) -%}{%- endfor -%}
-  {%- endif -%}
   {{ return(L | join('\n')) }}
 {% endmacro %}

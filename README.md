@@ -1,8 +1,8 @@
 # dbt_dupdiff
 
-**Pourquoi ma clé n'est pas unique ?** `dbt_dupdiff` répond en une commande : les doublons
+**Pourquoi ma clé n'est pas unique ?** `dbt_dupdiff` mesure en une commande : les doublons
 sont-ils parfaits ou partiels, quelles colonnes diffèrent sur une même clé, à quelle fréquence,
-avec des exemples côte à côte et des pistes de correction.
+avec des exemples côte à côte.
 
 Fini le `select * where id = ...` puis la comparaison colonne par colonne à l'œil.
 
@@ -32,20 +32,30 @@ Exemples (seules les colonnes qui diffèrent)
   ▸ order_id=5, line_id=1   (2 lignes)
       amount │ NULL │ 50.0
 
-Pistes
-  • 2 clés sont des doublons parfaits (lignes 100 % identiques) : double chargement, jointure
-    qui multiplie les lignes ou DISTINCT manquant. Correctif : `select distinct` ou
-    `qualify row_number() over (partition by order_id, line_id) = 1`.
-  • Conflit de valeurs métier sur status, amount : définir une règle de résolution (...)
 ```
 
-Trois façons de s'en servir, sur le même moteur :
+## Le principe : dbt mesure, l'agent explique
 
-| Pour | Comment |
-|---|---|
-| Un dev qui débugge | `dbt run-operation dupdiff ...` → rapport texte (fr / en) ou markdown à coller dans un ticket / une PR |
-| La CI | test générique `dupdiff_unique` (remplace `unique`), avec la table des clés + colonnes divergentes en `store_failures`, ou `fail_on_duplicates: true` |
-| Un agent (Claude Code…) | sortie `format: json` + le Skill fourni dans [`skill/dupdiff/SKILL.md`](skill/dupdiff/SKILL.md) |
+| | dbt (`dbt_dupdiff`) | Agent (Claude Code + le Skill) |
+|---|---|---|
+| Rôle | **mesurer** : faits exacts, calculés dans BigQuery | **expliquer** : cause et correctif |
+| Produit | clés en doublon, parfaits / partiels, colonnes qui diffèrent, combinaisons, exemples | lit le SQL du modèle, remonte la lignée jusqu'au modèle où les doublons apparaissent, propose la modification |
+| Déterministe | oui, même résultat à chaque fois | non, c'est une analyse, présentée avec ses preuves |
+| Sans IA | fonctionne seul (CI, terminal) | – |
+
+dbt ne fait volontairement aucune interprétation : deviner une cause à partir du nom d'une
+colonne serait trop fragile. L'agent, lui, voit le code du modèle et peut vérifier ses hypothèses.
+Il ne reçoit qu'un résumé (statistiques et quelques valeurs d'exemple), jamais la table.
+
+**Pour un dev, deux usages :**
+
+1. **Le test** : remplacer `unique` par `dbt_dupdiff.dupdiff_unique` dans le YAML. En cas
+   d'échec, `store_failures` garde la table des clés avec leurs colonnes divergentes.
+2. **L'explication** : dire à Claude « le test dupdiff de fct_orders échoue, explique-moi ».
+   Le Skill lance l'analyse, lit le modèle et propose le correctif.
+
+`dbt run-operation dupdiff` reste disponible pour voir le rapport à la main (texte fr / en,
+markdown pour un ticket, JSON).
 
 Cible principale : **BigQuery**. Le SQL est portable (testé aussi sur DuckDB) ; la seule partie
 spécifique à un moteur est isolée dans une macro `adapter.dispatch`, donc ajouter Snowflake,
@@ -60,7 +70,7 @@ Dans le `packages.yml` de votre projet dbt :
 ```yaml
 packages:
   - git: "https://github.com/mnadourOfficial/dbt-dupdiff.git"
-    revision: v0.1.0
+    revision: v0.2.0
   # ou, dans un monorepo :
   # - local: ../dbt-dupdiff
 ```
@@ -142,12 +152,13 @@ Résultat stocké avec `store_failures` :
 ## Pour les agents : le Skill
 
 [`skill/dupdiff/SKILL.md`](skill/dupdiff/SKILL.md) apprend à Claude Code (ou à tout agent qui
-lit les skills) à lancer l'analyse en JSON, l'interpréter et proposer le correctif SQL BigQuery
-dans le modèle.
+lit les skills) à récupérer les faits en JSON auprès de dbt, sans les recalculer, puis à chercher la
+cause dans le SQL du modèle et dans sa lignée (en relançant l'analyse sur chaque modèle amont pour
+trouver celui où les doublons apparaissent), et à proposer le correctif SQL BigQuery.
 
 ```bash
-# pour un repo dbt (partagé avec l'équipe via git)
-mkdir -p .claude/skills && cp -r skill/dupdiff .claude/skills/
+# pour un repo dbt (partagé avec l'équipe via git), après `dbt deps`
+mkdir -p .claude/skills && cp -r dbt_packages/dbt_dupdiff/skill/dupdiff .claude/skills/
 
 # ou pour soi, tous projets confondus
 mkdir -p ~/.claude/skills && cp -r skill/dupdiff ~/.claude/skills/
@@ -219,7 +230,7 @@ Structure :
 ```
 macros/
   dupdiff.sql            point d'entrée run-operation
-  analyze.sql            analyse → dict (réutilisable dans vos macros) + heuristiques
+  analyze.sql            analyse → dict de faits (réutilisable dans vos macros)
   sql.sql                génération SQL
   helpers.sql            résolution relation / colonnes, dispatch par adapter
   render.sql             rendus texte / markdown, libellés fr / en

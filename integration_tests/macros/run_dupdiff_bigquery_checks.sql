@@ -21,8 +21,6 @@
   {%- do dd_assert(dd_pattern(b, ['status', 'updated_at', '_loaded_at'])['keys'] == 667, '667 versions with a status change') -%}
   {%- do dd_assert(dd_pattern(b, ['updated_at', '_loaded_at'])['keys'] == 333, '333 versions without status change') -%}
   {%- do dd_assert(dd_pattern(b, ['amount'])['keys'] == 100, '100 amount conflicts') -%}
-  {%- set codes = b.suggestions | map(attribute='code') | list -%}
-  {%- do dd_assert('version' in codes and 'perfect' in codes and 'business' in codes, 'suggestions perfect + version + business (got ' ~ codes ~ ')') -%}
   {%- do print(dbt_dupdiff.dupdiff__render_text(b, 'fr')) -%}
 
   {%- do print('\n== partition filter + exclude') -%}
