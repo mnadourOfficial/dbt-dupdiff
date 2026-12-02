@@ -1,0 +1,60 @@
+version: 2
+seeds:
+  - name: dd_orders
+    data_tests:
+      # 6 duplicated keys expected: the test must return exactly 6 rows.
+      - dbt_dupdiff.dupdiff_unique:
+          name: dupdiff_unique_dd_orders_expect_6
+          keys: [order_id, line_id]
+          config:
+            fail_calc: "count(*)"
+            error_if: "!=6"
+            warn_if: "!=6"
+      # `where` config: only orders 1..3 -> keys 2 and 3 duplicated.
+      - dbt_dupdiff.dupdiff_unique:
+          name: dupdiff_unique_dd_orders_where_expect_2
+          keys: [order_id, line_id]
+          config:
+            where: "order_id <= 3"
+            fail_calc: "count(*)"
+            error_if: "!=2"
+            warn_if: "!=2"
+    columns:
+      - name: customer
+        data_tests:
+          # column-level form: 7 customers appear on more than one row (all but alice)
+          - dbt_dupdiff.dupdiff_unique:
+              name: dupdiff_unique_dd_orders_customer_expect_7
+              config:
+                fail_calc: "count(*)"
+                error_if: "!=7"
+                warn_if: "!=7"
+
+models:
+  - name: dd_orders_nested
+    data_tests:
+      - dbt_dupdiff.dupdiff_unique:
+          name: dupdiff_unique_dd_orders_nested_expect_6
+          keys: [order_id, line_id]
+          config:
+            fail_calc: "count(*)"
+            error_if: "!=6"
+            warn_if: "!=6"
+  - name: dd_big
+    data_tests:
+      - dbt_dupdiff.dupdiff_unique:
+          name: dupdiff_unique_dd_big_expect_3100
+          keys: [id]
+          config:
+            fail_calc: "count(*)"
+            error_if: "!=3100"
+            warn_if: "!=3100"
+      # where config -> columns come from a subquery (no types): everything via to_json_string
+      - dbt_dupdiff.dupdiff_unique:
+          name: dupdiff_unique_dd_big_where_perfect_only
+          keys: [id]
+          config:
+            where: "mod(id, 500) = 0"
+            fail_calc: "countif(duplicate_type = 'perfect')"
+            error_if: "!=2000"
+            warn_if: "!=2000"

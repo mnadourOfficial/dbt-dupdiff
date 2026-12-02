@@ -1,0 +1,16 @@
+# Local run:     dbt deps && dbt seed && dbt test && dbt run-operation run_dupdiff_checks
+# BigQuery run:  same commands with --target bigquery (uses your gcloud credentials)
+dupdiff_integration_tests:
+  target: duckdb
+  outputs:
+    duckdb:
+      type: duckdb
+      path: dupdiff_tests.duckdb
+      threads: 1
+    bigquery:
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('DUPDIFF_BQ_PROJECT') }}"
+      dataset: "{{ env_var('DUPDIFF_BQ_DATASET', 'dupdiff_tests') }}"
+      location: "{{ env_var('DUPDIFF_BQ_LOCATION', 'EU') }}"
+      threads: 2

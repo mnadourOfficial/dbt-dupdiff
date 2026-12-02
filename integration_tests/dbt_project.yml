@@ -1,0 +1,17 @@
+name: 'dupdiff_integration_tests'
+version: '0.1.0'
+config-version: 2
+profile: 'dupdiff_integration_tests'
+seed-paths: ["seeds"]
+model-paths: ["models"]
+macro-paths: ["macros"]
+
+seeds:
+  dupdiff_integration_tests:
+    dd_orders:
+      +column_types:
+        order_id: "{{ 'int64' if target.type == 'bigquery' else 'integer' }}"
+        line_id: "{{ 'int64' if target.type == 'bigquery' else 'integer' }}"
+        amount: "{{ 'float64' if target.type == 'bigquery' else 'double' }}"
+        updated_at: timestamp
+        _loaded_at: timestamp
